@@ -1,0 +1,559 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>日記 | Daily Journal</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Silkscreen&family=VT323&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg1: #0b3a63;
+        --bg2: #06182e;
+        --panel: #101a30;
+        --panel-dark: #06101f;
+        --border: #2a4a6b;
+        --line: #1b2f4d;
+        --text: #e8f1ff;
+        --muted: #6f93b8;
+        --cyan: #4fd8ff;
+        --pink: #ff4d7d;
+        --green: #7dffb0;
+        --jp-tight: -3px; /* tighten Japanese character spacing: 0 = default, -4px = very tight */
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+      }
+      body {
+        background: linear-gradient(var(--bg1), var(--bg2)) fixed;
+        color: var(--text);
+        font-family: "VT323", "DotGothic16", monospace;
+        font-size: 24px; /* multiple of 16 keeps DotGothic16 crisp */
+        line-height: 1.5;
+      }
+      a {
+        color: var(--cyan);
+        text-decoration: none;
+      }
+      a:hover {
+        color: var(--pink);
+      }
+
+      .px {
+        font-family: "Silkscreen", "DotGothic16", monospace;
+        text-transform: uppercase;
+        letter-spacing: 2px;
+      }
+
+      header {
+        background: var(--panel);
+        border-bottom: 3px solid var(--border);
+        display: flex;
+        justify-content: center;
+        gap: 28px;
+        padding: 14px 12px;
+      }
+      .nav {
+        font-family: "Silkscreen", "DotGothic16", monospace;
+        font-size: 13px;
+        letter-spacing: 2px;
+        color: var(--muted);
+        background: none;
+        border: 0;
+        cursor: pointer;
+        padding: 4px 2px;
+        text-transform: uppercase;
+      }
+      .nav:hover,
+      .nav.active {
+        color: var(--pink);
+      }
+
+      main {
+        max-width: 540px;
+        margin: 0 auto;
+        padding: 24px 16px 60px;
+      }
+      .view {
+        display: none;
+      }
+      .view.active {
+        display: block;
+      }
+
+      .card {
+        background: var(--panel);
+        border: 3px solid var(--border);
+        box-shadow: 0 3px 0 var(--panel-dark);
+        padding: 18px 22px;
+        margin-bottom: 20px;
+      }
+      .label {
+        font-family: "Silkscreen", monospace;
+        font-size: 11px;
+        letter-spacing: 3px;
+        color: var(--pink);
+        text-transform: uppercase;
+      }
+      .hint {
+        font-family: "Silkscreen", monospace;
+        font-size: 10px;
+        letter-spacing: 3px;
+        color: var(--muted);
+        text-transform: uppercase;
+        margin-top: 10px;
+      }
+      .prompt-jp {
+        font-family: "DotGothic16", "VT323", monospace;
+        font-size: 24px;
+        margin: 8px 0 2px;
+        letter-spacing: var(--jp-tight);
+      }
+      .prompt-en {
+        color: var(--muted);
+        font-size: 20px;
+      }
+
+      .datebar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 16px;
+        gap: 8px;
+      }
+      .datebar .date {
+        font-size: 28px;
+        text-align: center;
+        flex: 1;
+      }
+      .datebar .date small {
+        display: block;
+        font-family: "DotGothic16", monospace;
+        font-size: 16px;
+        color: var(--muted);
+      }
+
+      button.btn {
+        font-family: "Silkscreen", "DotGothic16", monospace;
+        font-size: 12px;
+        letter-spacing: 2px;
+        text-transform: uppercase;
+        background: var(--panel);
+        color: var(--text);
+        border: 3px solid var(--border);
+        border-radius: 0;
+        box-shadow: 0 3px 0 var(--panel-dark);
+        padding: 6px 16px;
+        cursor: pointer;
+      }
+      button.btn:hover,
+      button.btn:focus {
+        background: var(--pink);
+        border-color: var(--pink);
+        color: #fff;
+        outline: none;
+      }
+      button.btn:active {
+        transform: translateY(2px);
+        box-shadow: 0 1px 0 var(--panel-dark);
+      }
+
+      textarea,
+      input[type="search"] {
+        width: 100%;
+        background: var(--panel-dark);
+        color: var(--text);
+        border: 3px solid var(--border);
+        border-radius: 0;
+        padding: 14px;
+        font-family: "DotGothic16", "VT323", monospace;
+        font-size: 24px;
+        line-height: 1.7;
+        letter-spacing: var(--jp-tight);
+      }
+      textarea {
+        min-height: 320px;
+        resize: vertical;
+      }
+      textarea:focus,
+      input:focus {
+        outline: none;
+        border-color: var(--cyan);
+      }
+      input[type="search"] {
+        font-size: 20px;
+        padding: 8px 12px;
+        margin-bottom: 16px;
+      }
+
+      .status {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-top: 10px;
+        font-size: 20px;
+        color: var(--muted);
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .saved {
+        color: var(--green);
+      }
+
+      .stats {
+        display: flex;
+        gap: 16px;
+        margin-bottom: 20px;
+        flex-wrap: wrap;
+      }
+      .stat {
+        flex: 1;
+        min-width: 140px;
+        text-align: center;
+      }
+      .stat .n {
+        font-size: 44px;
+        line-height: 1;
+      }
+      .stat:nth-child(1) .n {
+        color: var(--cyan);
+      }
+      .stat:nth-child(2) .n {
+        color: var(--pink);
+      }
+      .stat:nth-child(3) .n {
+        color: var(--green);
+      }
+
+      .entry {
+        border-bottom: 2px solid var(--line);
+        padding: 12px 4px;
+        cursor: pointer;
+      }
+      .entry:hover {
+        background: var(--panel);
+      }
+      .entry .d {
+        color: var(--cyan);
+        font-size: 20px;
+      }
+      .entry .p {
+        font-family: "DotGothic16", "VT323", monospace;
+        font-size: 16px;
+        color: var(--text);
+        opacity: 0.85;
+        letter-spacing: -2px;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+      .empty {
+        color: var(--muted);
+        text-align: center;
+        padding: 30px 0;
+      }
+      .row {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .danger:hover {
+        background: #c0213f !important;
+        border-color: #c0213f !important;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <button class="nav active" data-view="write">Write</button>
+      <button class="nav" data-view="archive">Archive</button>
+      <button class="nav" data-view="data">Data</button>
+    </header>
+
+    <main>
+      <!-- WRITE -->
+      <section id="write" class="view active">
+        <div class="datebar">
+          <button class="btn" id="prev">&lt;</button>
+          <div class="date" id="dateLabel"></div>
+          <button class="btn" id="next">&gt;</button>
+        </div>
+
+        <div class="card">
+          <div class="label">Prompt</div>
+          <div class="prompt-jp" id="promptJp"></div>
+          <div class="prompt-en" id="promptEn"></div>
+          <div class="hint">&#9660; Short and simple is fine &#9660;</div>
+        </div>
+
+        <textarea
+          id="editor"
+          placeholder="今日はどうでしたか？"
+          spellcheck="false"
+          lang="ja"
+        ></textarea>
+        <div class="status">
+          <span id="count">0 chars</span>
+          <span id="saved" class="saved px" style="font-size: 11px"></span>
+          <button class="btn" id="today">Today</button>
+        </div>
+      </section>
+
+      <!-- ARCHIVE -->
+      <section id="archive" class="view">
+        <div class="stats">
+          <div class="card stat">
+            <div class="n" id="sStreak">0</div>
+            <div class="label">Day streak</div>
+          </div>
+          <div class="card stat">
+            <div class="n" id="sEntries">0</div>
+            <div class="label">Entries</div>
+          </div>
+          <div class="card stat">
+            <div class="n" id="sChars">0</div>
+            <div class="label">Characters</div>
+          </div>
+        </div>
+        <input type="search" id="search" placeholder="search..." />
+        <div id="list"></div>
+      </section>
+
+      <!-- DATA -->
+      <section id="data" class="view">
+        <div class="card">
+          <div class="label">Backup</div>
+          <p>
+            Entries are stored in this browser only. Export a backup now and
+            then.
+          </p>
+          <div class="row">
+            <button class="btn" id="export">Export JSON</button>
+            <button class="btn" id="importBtn">Import JSON</button>
+            <input
+              type="file"
+              id="importFile"
+              accept="application/json"
+              hidden
+            />
+          </div>
+        </div>
+        <div class="card">
+          <div class="label">Danger zone</div>
+          <p>Delete today's open entry.</p>
+          <button class="btn danger" id="delCurrent">Delete this entry</button>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      const KEY = "jp-journal-v1";
+      const PROMPTS = [
+        ["今日は何をしましたか？", "What did you do today?"],
+        ["今日の天気はどうでしたか？", "How was the weather today?"],
+        ["今日何を食べましたか？", "What did you eat today?"],
+        ["今、どんな気分ですか？", "How are you feeling right now?"],
+        ["今日、新しく学んだことは何ですか？", "What did you learn today?"],
+        ["明日は何をする予定ですか？", "What are you planning to do tomorrow?"],
+        ["最近、楽しかったことは何ですか？", "What was fun recently?"],
+        [
+          "今日会った人について書いてください。",
+          "Write about someone you met today.",
+        ],
+        ["週末は何をしたいですか？", "What do you want to do this weekend?"],
+        ["今日一番よかったことは何ですか？", "What was the best thing today?"],
+        [
+          "最近見た映画やアニメについて書いてください。",
+          "Write about a movie or anime you watched lately.",
+        ],
+        ["今の部屋の様子を書いてください。", "Describe your room right now."],
+        [
+          "好きな食べ物について書いてください。",
+          "Write about your favorite food.",
+        ],
+        ["今日、大変だったことは何ですか？", "What was hard today?"],
+        ["子供のころの思い出を書いてください。", "Write a childhood memory."],
+        ["行ってみたい場所はどこですか？", "Where do you want to visit?"],
+      ];
+
+      const $ = (id) => document.getElementById(id);
+      const load = () => {
+        try {
+          return JSON.parse(localStorage.getItem(KEY)) || {};
+        } catch {
+          return {};
+        }
+      };
+      const save = (d) => localStorage.setItem(KEY, JSON.stringify(d));
+      const pad = (n) => String(n).padStart(2, "0");
+      const iso = (d) =>
+        `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+      const parse = (s) => {
+        const [y, m, d] = s.split("-").map(Number);
+        return new Date(y, m - 1, d);
+      };
+      const todayStr = () => iso(new Date());
+
+      let entries = load();
+      let current = todayStr();
+
+      function promptFor(dateStr) {
+        const d = parse(dateStr);
+        const idx = Math.floor(d.getTime() / 86400000) % PROMPTS.length;
+        return PROMPTS[idx];
+      }
+
+      function showDay(dateStr) {
+        current = dateStr;
+        const d = parse(dateStr);
+        const wd = ["日", "月", "火", "水", "木", "金", "土"][d.getDay()];
+        $("dateLabel").innerHTML =
+          `${dateStr}<small>${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日（${wd}）</small>`;
+        const [jp, en] = promptFor(dateStr);
+        $("promptJp").textContent = jp;
+        $("promptEn").textContent = en;
+        $("editor").value = entries[dateStr] || "";
+        updateCount();
+        $("saved").textContent = "";
+      }
+
+      function updateCount() {
+        $("count").textContent = `${[...$("editor").value].length} chars`;
+      }
+
+      let timer;
+      $("editor").addEventListener("input", () => {
+        updateCount();
+        $("saved").textContent = "...";
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          const v = $("editor").value;
+          if (v.trim()) entries[current] = v;
+          else delete entries[current];
+          save(entries);
+          $("saved").textContent = "saved";
+        }, 400);
+      });
+
+      const shift = (n) => {
+        const d = parse(current);
+        d.setDate(d.getDate() + n);
+        showDay(iso(d));
+      };
+      $("prev").onclick = () => shift(-1);
+      $("next").onclick = () => shift(1);
+      $("today").onclick = () => showDay(todayStr());
+
+      // nav
+      document.querySelectorAll(".nav").forEach(
+        (b) =>
+          (b.onclick = () => {
+            document
+              .querySelectorAll(".nav")
+              .forEach((x) => x.classList.toggle("active", x === b));
+            document
+              .querySelectorAll(".view")
+              .forEach((v) =>
+                v.classList.toggle("active", v.id === b.dataset.view),
+              );
+            if (b.dataset.view === "archive") renderArchive();
+          }),
+      );
+
+      function streak() {
+        let n = 0;
+        const d = new Date();
+        if (!entries[iso(d)]) d.setDate(d.getDate() - 1); // today not written yet doesn't break streak
+        while (entries[iso(d)]) {
+          n++;
+          d.setDate(d.getDate() - 1);
+        }
+        return n;
+      }
+
+      function renderArchive() {
+        const keys = Object.keys(entries).sort().reverse();
+        $("sStreak").textContent = streak();
+        $("sEntries").textContent = keys.length;
+        $("sChars").textContent = keys.reduce(
+          (a, k) => a + [...entries[k]].length,
+          0,
+        );
+        const q = $("search").value.trim().toLowerCase();
+        const shown = keys.filter(
+          (k) => !q || entries[k].toLowerCase().includes(q) || k.includes(q),
+        );
+        const list = $("list");
+        list.innerHTML = "";
+        if (!shown.length) {
+          list.innerHTML = '<div class="empty">no entries yet</div>';
+          return;
+        }
+        shown.forEach((k) => {
+          const div = document.createElement("div");
+          div.className = "entry";
+          const d = document.createElement("div");
+          d.className = "d";
+          d.textContent = k;
+          const p = document.createElement("div");
+          p.className = "p";
+          p.textContent = entries[k];
+          div.append(d, p);
+          div.onclick = () => {
+            showDay(k);
+            document.querySelector('.nav[data-view="write"]').click();
+          };
+          list.appendChild(div);
+        });
+      }
+      $("search").addEventListener("input", renderArchive);
+
+      // data
+      $("export").onclick = () => {
+        const blob = new Blob([JSON.stringify(entries, null, 2)], {
+          type: "application/json",
+        });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `journal-backup-${todayStr()}.json`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+      };
+      $("importBtn").onclick = () => $("importFile").click();
+      $("importFile").onchange = async (e) => {
+        const f = e.target.files[0];
+        if (!f) return;
+        try {
+          const data = JSON.parse(await f.text());
+          if (typeof data !== "object" || Array.isArray(data)) throw 0;
+          entries = { ...entries, ...data };
+          save(entries);
+          showDay(current);
+          alert("Imported.");
+        } catch {
+          alert("That file isn't a valid backup.");
+        }
+        e.target.value = "";
+      };
+      $("delCurrent").onclick = () => {
+        if (confirm(`Delete entry for ${current}?`)) {
+          delete entries[current];
+          save(entries);
+          showDay(current);
+        }
+      };
+
+      showDay(current);
+    </script>
+  </body>
+</html>
