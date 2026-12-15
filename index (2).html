@@ -10,6 +10,7 @@
       href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Silkscreen&family=VT323&display=swap"
       rel="stylesheet"
     />
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <style>
       :root {
         --bg1: #0b3a63;
@@ -166,9 +167,15 @@
         transform: translateY(2px);
         box-shadow: 0 1px 0 var(--panel-dark);
       }
+      button.btn:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
 
       textarea,
-      input[type="search"] {
+      input[type="search"],
+      input[type="email"],
+      input[type="password"] {
         width: 100%;
         background: var(--panel-dark);
         color: var(--text);
@@ -189,10 +196,13 @@
         outline: none;
         border-color: var(--cyan);
       }
-      input[type="search"] {
+      input[type="search"],
+      input[type="email"],
+      input[type="password"] {
         font-size: 20px;
         padding: 8px 12px;
         margin-bottom: 16px;
+        letter-spacing: 0;
       }
 
       .status {
@@ -271,6 +281,21 @@
         background: #c0213f !important;
         border-color: #c0213f !important;
       }
+      .msg {
+        margin-top: 14px;
+        font-size: 20px;
+        color: var(--muted);
+        min-height: 1.5em;
+      }
+      .msg.err {
+        color: var(--pink);
+      }
+      .msg.ok {
+        color: var(--green);
+      }
+      .hidden {
+        display: none !important;
+      }
     </style>
   </head>
   <body>
@@ -278,6 +303,7 @@
       <button class="nav active" data-view="write">Write</button>
       <button class="nav" data-view="archive">Archive</button>
       <button class="nav" data-view="data">Data</button>
+      <button class="nav" data-view="account" id="navAccount">Login</button>
     </header>
 
     <main>
@@ -334,8 +360,8 @@
         <div class="card">
           <div class="label">Backup</div>
           <p>
-            Entries are stored in this browser only. Export a backup now and
-            then.
+            Entries are cached in this browser. Log in to sync them across
+            devices, and export a backup now and then.
           </p>
           <div class="row">
             <button class="btn" id="export">Export JSON</button>
@@ -354,10 +380,54 @@
           <button class="btn danger" id="delCurrent">Delete this entry</button>
         </div>
       </section>
+
+      <!-- ACCOUNT -->
+      <section id="account" class="view">
+        <div class="card" id="authOut">
+          <div class="label">Login / Sign up</div>
+          <p>Sync your journal across all your devices.</p>
+          <input
+            type="email"
+            id="email"
+            placeholder="email"
+            autocomplete="email"
+          />
+          <input
+            type="password"
+            id="password"
+            placeholder="password (min 6 chars)"
+            autocomplete="current-password"
+          />
+          <div class="row">
+            <button class="btn" id="loginBtn">Log in</button>
+            <button class="btn" id="signupBtn">Sign up</button>
+          </div>
+          <div class="msg" id="authMsg"></div>
+        </div>
+
+        <div class="card hidden" id="authIn">
+          <div class="label">Account</div>
+          <p>Logged in as <span id="who" style="color: var(--cyan)"></span></p>
+          <div class="row">
+            <button class="btn" id="syncBtn">Sync now</button>
+            <button class="btn danger" id="logoutBtn">Log out</button>
+          </div>
+          <div class="msg" id="syncMsg"></div>
+          <div class="hint">
+            Logging out clears the local copy on this device.
+          </div>
+        </div>
+      </section>
     </main>
 
     <script>
+      /* ====== SUPABASE CONFIG: paste your own values ====== */
+      const SUPABASE_URL = "https://YOUR-PROJECT.supabase.co";
+      const SUPABASE_ANON_KEY = "YOUR-ANON-PUBLIC-KEY";
+      /* ==================================================== */
+
       const KEY = "jp-journal-v1";
+      const MKEY = "jp-journal-meta-v1"; // per-entry last-modified timestamps
       const PROMPTS = [
         ["今日は何をしましたか？", "What did you do today?"],
         ["今日の天気はどうでしたか？", "How was the weather today?"],
@@ -387,14 +457,15 @@
       ];
 
       const $ = (id) => document.getElementById(id);
-      const load = () => {
+      const loadJSON = (k) => {
         try {
-          return JSON.parse(localStorage.getItem(KEY)) || {};
+          return JSON.parse(localStorage.getItem(k)) || {};
         } catch {
           return {};
         }
       };
       const save = (d) => localStorage.setItem(KEY, JSON.stringify(d));
+      const saveMeta = () => localStorage.setItem(MKEY, JSON.stringify(meta));
       const pad = (n) => String(n).padStart(2, "0");
       const iso = (d) =>
         `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -404,9 +475,176 @@
       };
       const todayStr = () => iso(new Date());
 
-      let entries = load();
+      let entries = loadJSON(KEY);
+      let meta = loadJSON(MKEY);
       let current = todayStr();
 
+      /* ---------- Supabase / auth / sync ---------- */
+      const sb =
+        window.supabase &&
+        SUPABASE_URL.startsWith("https://") &&
+        !SUPABASE_URL.includes("YOUR-PROJECT")
+          ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+          : null;
+      let user = null;
+
+      function setMsg(id, text, cls = "") {
+        const el = $(id);
+        el.textContent = text;
+        el.className = "msg " + cls;
+      }
+
+      function renderAuth() {
+        $("authOut").classList.toggle("hidden", !!user);
+        $("authIn").classList.toggle("hidden", !user);
+        $("navAccount").textContent = user ? "Account" : "Login";
+        if (user) $("who").textContent = user.email;
+      }
+
+      async function pushEntry(date) {
+        if (!sb || !user) return;
+        let error;
+        if (entries[date]) {
+          ({ error } = await sb.from("entries").upsert(
+            {
+              user_id: user.id,
+              date,
+              content: entries[date],
+              updated_at: meta[date],
+            },
+            { onConflict: "user_id,date" },
+          ));
+        } else {
+          ({ error } = await sb
+            .from("entries")
+            .delete()
+            .eq("user_id", user.id)
+            .eq("date", date));
+        }
+        if (error) throw error;
+      }
+
+      let syncing = false;
+      async function syncAll() {
+        if (!sb || !user || syncing) return;
+        syncing = true;
+        setMsg("syncMsg", "syncing...");
+        try {
+          const { data, error } = await sb
+            .from("entries")
+            .select("date,content,updated_at");
+          if (error) throw error;
+
+          const cloud = {};
+          data.forEach((r) => (cloud[r.date] = r));
+          const toPush = [];
+          const t = (s) => (s ? new Date(s).getTime() : 0);
+
+          for (const [k, r] of Object.entries(cloud)) {
+            if (!entries[k] || t(r.updated_at) > t(meta[k])) {
+              entries[k] = r.content; // cloud is newer
+              meta[k] = r.updated_at;
+            } else if (t(meta[k]) > t(r.updated_at)) {
+              toPush.push(k); // local is newer
+            }
+          }
+          for (const k of Object.keys(entries)) {
+            if (!cloud[k]) {
+              if (!meta[k]) meta[k] = new Date().toISOString();
+              toPush.push(k); // only exists locally
+            }
+          }
+
+          if (toPush.length) {
+            const rows = toPush.map((k) => ({
+              user_id: user.id,
+              date: k,
+              content: entries[k],
+              updated_at: meta[k],
+            }));
+            const { error: e2 } = await sb
+              .from("entries")
+              .upsert(rows, { onConflict: "user_id,date" });
+            if (e2) throw e2;
+          }
+
+          save(entries);
+          saveMeta();
+          // don't clobber what the user is typing right now
+          if (!$("saved").textContent.startsWith("...")) showDay(current);
+          setMsg(
+            "syncMsg",
+            `synced at ${new Date().toLocaleTimeString()}`,
+            "ok",
+          );
+        } catch (err) {
+          setMsg("syncMsg", "sync failed: " + (err.message || err), "err");
+        } finally {
+          syncing = false;
+        }
+      }
+
+      async function handleAuth(mode) {
+        if (!sb) {
+          setMsg(
+            "authMsg",
+            "Supabase isn't configured yet (see top of script).",
+            "err",
+          );
+          return;
+        }
+        const email = $("email").value.trim();
+        const password = $("password").value;
+        if (!email || !password) {
+          setMsg("authMsg", "Enter email and password.", "err");
+          return;
+        }
+        setMsg("authMsg", "...");
+        const { data, error } =
+          mode === "signup"
+            ? await sb.auth.signUp({ email, password })
+            : await sb.auth.signInWithPassword({ email, password });
+        if (error) {
+          setMsg("authMsg", error.message, "err");
+        } else if (mode === "signup" && !data.session) {
+          setMsg("authMsg", "Check your email to confirm, then log in.", "ok");
+        } else {
+          setMsg("authMsg", "");
+          $("password").value = "";
+        }
+      }
+      $("loginBtn").onclick = () => handleAuth("login");
+      $("signupBtn").onclick = () => handleAuth("signup");
+      $("password").addEventListener("keydown", (e) => {
+        if (e.key === "Enter") handleAuth("login");
+      });
+      $("syncBtn").onclick = syncAll;
+      $("logoutBtn").onclick = async () => {
+        await syncAll(); // push anything pending before wiping
+        await sb.auth.signOut();
+        entries = {};
+        meta = {};
+        save(entries);
+        saveMeta();
+        showDay(current);
+      };
+
+      if (sb) {
+        sb.auth.onAuthStateChange((event, session) => {
+          user = session ? session.user : null;
+          renderAuth();
+          if (user && (event === "SIGNED_IN" || event === "INITIAL_SESSION")) {
+            // setTimeout avoids calling supabase inside its own auth callback
+            setTimeout(syncAll, 0);
+          }
+        });
+        window.addEventListener("online", syncAll);
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "visible") syncAll();
+        });
+      }
+
+      /* ---------- Journal ---------- */
       function promptFor(dateStr) {
         const d = parse(dateStr);
         const idx = Math.floor(d.getTime() / 86400000) % PROMPTS.length;
@@ -436,12 +674,27 @@
         updateCount();
         $("saved").textContent = "...";
         clearTimeout(timer);
-        timer = setTimeout(() => {
-          const v = $("editor").value;
-          if (v.trim()) entries[current] = v;
-          else delete entries[current];
+        const day = current;
+        const v = $("editor").value;
+        timer = setTimeout(async () => {
+          if (v.trim()) {
+            entries[day] = v;
+            meta[day] = new Date().toISOString();
+          } else {
+            delete entries[day];
+            delete meta[day];
+          }
           save(entries);
+          saveMeta();
           $("saved").textContent = "saved";
+          if (user) {
+            try {
+              await pushEntry(day);
+              $("saved").textContent = "synced";
+            } catch {
+              $("saved").textContent = "saved (offline)";
+            }
+          }
         }, 400);
       });
 
@@ -536,23 +789,34 @@
         try {
           const data = JSON.parse(await f.text());
           if (typeof data !== "object" || Array.isArray(data)) throw 0;
+          const now = new Date().toISOString();
+          for (const k of Object.keys(data)) meta[k] = now;
           entries = { ...entries, ...data };
           save(entries);
+          saveMeta();
           showDay(current);
           alert("Imported.");
+          syncAll(); // push imported entries to the cloud if logged in
         } catch {
           alert("That file isn't a valid backup.");
         }
         e.target.value = "";
       };
-      $("delCurrent").onclick = () => {
+      $("delCurrent").onclick = async () => {
         if (confirm(`Delete entry for ${current}?`)) {
-          delete entries[current];
+          const day = current;
+          delete entries[day];
+          delete meta[day];
           save(entries);
-          showDay(current);
+          saveMeta();
+          showDay(day);
+          try {
+            await pushEntry(day);
+          } catch {}
         }
       };
 
+      renderAuth();
       showDay(current);
     </script>
   </body>
